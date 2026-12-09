@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>미국 섹터 수익률·거래량</title>
+<meta name="claude:search" content="미국 주식 SPDR 섹터 ETF 11개와 S&P 500(SPY)의 기간별 수익률과 거래량 상대강도를 한 화면에 보여주는 대시보드입니다. 기간별 수익률 히트맵 표, SPY 대비 초과수익과 거래량 증가를 나눈 사분면 산점도, 섹터별 1년 지수화 주가 추이 차트가 있습니다. 섹터 로테이션 모니터, 섹터 스크리너, 상대강도 보드라고도 부를 수 있습니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: newspaper markets desk, terse and factual; the finding is the headline.
+   IDEA: the daily sector table on a paper's markets page, with a rotation chart beside it.
+   PICTURE: a heatmap of returns by period (red up, blue-teal down, Korean convention) plus a quadrant scatter.
+   COLOUR and TYPE: pale pink paper, ink, claret for gains, teal for losses; Libre Franklin + Noto Sans KR.
+   LAYOUT: headline + key figures, heatmap full width, scatter and line chart side by side, notes at the end. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fff1ec,#1c1512);--card:light-dark(#fff9f6,#251d19);--ink:light-dark(#1a1817,#f2ebe6);--ink2:light-dark(#5e5651,#b3a8a1);
+ --rule:light-dark(#e9d4cc,#3a2f2a);--up:light-dark(#b3133f,#f0607e);--dn:light-dark(#0d7680,#3fb3bd);--mid:light-dark(#f6ece8,#2c2420);--acc:light-dark(#0d7680,#3fb3bd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px);max-width:1280px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(26px,3.6vw,42px);line-height:1.12;margin:0 0 10px;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:20px;font-weight:800;margin:0 0 4px}
+.sub{color:var(--ink2);font-size:14px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0 0}
+.kpi{border-top:3px solid var(--ink);padding-top:8px}
+.kpi b{display:block;font-size:26px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--ink2)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 10px}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink);padding:0 14px;min-height:38px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:separate;border-spacing:2px;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+th{font-size:12.5px;font-weight:600;color:var(--ink2);text-align:right;padding:6px 8px;white-space:nowrap;cursor:pointer;user-select:none}
+th.l{text-align:left}th[aria-sort]{color:var(--ink)}
+th[aria-sort=descending]::after{content:" ▼"}th[aria-sort=ascending]::after{content:" ▲"}
+td{padding:7px 8px;text-align:right;white-space:nowrap;border-radius:4px}
+td.n{text-align:left;background:transparent;white-space:nowrap}
+td.n b{font-weight:800;margin-right:6px}td.n span{color:var(--ink2);font-size:13px}
+tr.bench td.n b{text-decoration:underline;text-underline-offset:3px}
+th.gap,td.gap{padding:0;width:10px;background:transparent}
+.vb{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.vb i{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--ink2);position:relative}
+.vb .tr{position:relative;width:64px;height:8px}
+.vb .tr::before{content:"";position:absolute;left:32px;top:-3px;bottom:-3px;width:1px;background:var(--ink)}
+.vb .tr i{position:absolute;top:0;left:0}
+.vb .tr i.hi{background:var(--up)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:8px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:16px}
+.fig{position:relative;height:380px;margin-top:10px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:5px;white-space:nowrap;z-index:2;display:none;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{font:inherit;font-size:13px;border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:999px;padding:0 11px;min-height:32px;cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--up);color:var(--up);font-weight:700}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--ink2);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px;border-radius:2px}
+.notes{font-size:14px;color:var(--ink2);max-width:860px}.notes li{margin:4px 0}
+.err{background:var(--card);border:1px solid var(--up);padding:14px;border-radius:8px}
+svg text{fill:var(--ink2);font-size:12px}svg .lab{fill:var(--ink);font-weight:600}
+@media(max-width:600px){table{font-size:13px}td,th{padding:6px 5px}td.n span{display:none}.fig{height:320px}}
+@media(prefers-reduced-motion:no-preference){td{transition:background-color .25s}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1 id="headline">데이터를 불러오는 중…</h1>
+  <p class="sub" id="asof">—</p>
+  <div class="kpis" id="kpis"></div>
+</header>
+
+<section class="band" id="heat" style="padding-top:0">
+  <h2>섹터별 수익률과 거래량</h2>
+  <p class="sub">열 제목을 누르면 정렬됩니다. 수익률 색은 기간별로 따로 맞춰 칠했습니다(빨강 상승, 청록 하락).</p>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="수익률 기준">
+      <button type="button" data-mode="abs" aria-pressed="true">절대 수익률</button>
+      <button type="button" data-mode="rel" aria-pressed="false">SPY 대비 (%p)</button>
+    </div>
+  </div>
+  <div class="scroll"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="grid2">
+    <div class="card" id="quad">
+      <h2>상대강도 사분면</h2>
+      <p class="sub">가로: SPY 대비 초과수익 · 세로: 최근 20일 거래량 증가율 ÷ SPY의 증가율. 오른쪽 위가 "돈이 몰리며 오르는" 섹터입니다.</p>
+      <div class="ctl" style="margin-bottom:0">
+        <div class="seg" role="group" aria-label="사분면 기간" id="qper"></div>
+      </div>
+      <div class="fig" id="qfig"><svg></svg><div class="tip"></div></div>
+    </div>
+    <div class="card" id="trend">
+      <h2>주가 추이 (시작일 = 100)</h2>
+      <p class="sub">수정주가 기준. 섹터를 눌러 SPY와 비교하세요.</p>
+      <div class="ctl" style="margin-bottom:0">
+        <div class="seg" role="group" aria-label="차트 기간" id="lper"></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="legend"><span><i style="background:var(--up)"></i><span id="lgSel">—</span></span><span><i style="background:var(--ink)"></i>SPY</span><span><i style="background:var(--rule)"></i>다른 섹터</span></div>
+      <div class="fig" id="lfig"><svg></svg><div class="tip"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="band notes" style="padding-top:0">
+  <h2 style="color:var(--ink)">지표 정의와 출처</h2>
+  <ul>
+    <li><b>수익률</b>: Yahoo Finance 일봉의 수정종가(배당·분할 반영) 기준. 1W=5거래일, 1M=21, 3M=63, 6M=126, 1Y=252거래일 전 대비. YTD는 전년도 마지막 거래일 대비.</li>
+    <li><b>SPY 대비</b>: 섹터 수익률 − SPY 수익률(%p).</li>
+    <li><b>거래량 5D·20D</b>: 최근 5일(20일) 평균 거래량 ÷ 그 직전 60거래일 평균 거래량. 1.0보다 크면 평소보다 거래가 많다는 뜻입니다.</li>
+    <li><b>거래량 SPY 대비</b>: 섹터의 20D 비율 ÷ SPY의 20D 비율. 시장 전체 거래가 늘어난 효과를 걷어낸 값입니다.</li>
+    <li><b>52주 고점 대비</b>: 최근 종가가 최근 252거래일 최고 종가에서 얼마나 떨어져 있는지.</li>
+    <li>ETF 거래량은 실제 주식 매매가 아니라 ETF 자체의 거래라서, 섹터로 들어오는 자금 흐름의 근사치일 뿐입니다. 매 거래일 미국 장 마감 뒤 자동으로 갱신됩니다.</li>
+  </ul>
+</section>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1=v=>v==null?'—':(v>0?'+':'')+v.toFixed(1);
+const fx=v=>v==null?'—':v.toFixed(2)+'×';
+let D=null, mode='abs', sortKey='1M', sortDir=-1, qPer='1M', lPer='1Y', sel='XLK';
+try{const s=JSON.parse(localStorage.getItem('secdash')||'{}');mode=s.mode||mode;qPer=s.qPer||qPer;lPer=s.lPer||lPer;sel=s.sel||sel}catch(e){}
+const save=()=>{try{localStorage.setItem('secdash',JSON.stringify({mode,qPer,lPer,sel}))}catch(e){}};
+
+function rgb(v){const e=document.createElement('i');e.style.color=`var(${v})`;document.body.appendChild(e);const c=getComputedStyle(e).color;e.remove();return (c.match(/[\d.]+/g)||[0,0,0]).slice(0,3).map(Number)}
+function mix(a,b,t){const u=rgb(a),w=rgb(b);return 'rgb('+u.map((v,i)=>Math.round(v+(w[i]-v)*t)).join(',')+')'}
+let colCache={};
+function cellColor(v,max){if(v==null||!max)return['transparent','inherit'];const t=Math.min(1,Math.abs(v)/max);
+  const k=(v>=0?'u':'d')+Math.round(t*20);if(!colCache[k]){colCache[k]=mix('--mid',v>=0?'--up':'--dn',t*0.92)}
+  return [colCache[k], t>0.58?'#fff':'var(--ink)']}
+
+const COLS=()=>[...D.periods.map(p=>({k:p,lab:p,type:'ret'})),{gap:1},
+  {k:'vol5',lab:'거래량 5D',type:'vol'},{k:'vol20',lab:'거래량 20D',type:'vol'},{k:'volRel20',lab:'거래량 SPY 대비',type:'vol'},{gap:1},{k:'fromHigh',lab:'52주 고점 대비',type:'pct'}];
+const val=(it,c)=>c.type==='ret'?(mode==='rel'?it.rel[c.k]:it.returns[c.k]):it[c.k];
+
+function table(){
+  const cols=COLS();
+  $('#tbl thead').innerHTML='<tr><th class="l" data-k="name">섹터</th>'+cols.map(c=>c.gap?'<th class="gap"></th>':
+    `<th data-k="${c.k}"${sortKey===c.k?` aria-sort="${sortDir<0?'descending':'ascending'}"`:''}>${esc(c.lab)}</th>`).join('')+'</tr>';
+  let rows=D.items.slice();
+  if(mode==='rel')rows=rows.filter(r=>!r.isBench);
+  const c0=cols.find(c=>c.k===sortKey);
+  rows.sort((a,b)=>{if(sortKey==='name')return sortDir*a.ko.localeCompare(b.ko,'ko');const x=val(a,c0),y=val(b,c0);return sortDir*((x??-1e9)-(y??-1e9))});
+  const maxes={};cols.forEach(c=>{if(c.type==='ret'||c.type==='pct')maxes[c.k]=Math.max(...rows.map(r=>Math.abs(val(r,c)??0)))});
+  $('#tbl tbody').innerHTML=rows.map(r=>'<tr class="'+(r.isBench?'bench':'')+'"><td class="n"><b>'+esc(r.sym)+'</b><span>'+esc(r.ko)+'</span></td>'+cols.map(c=>{
+    if(c.gap)return '<td class="gap"></td>';const v=val(r,c);
+    if(c.type==='vol'){if(v==null)return '<td>—</td>';const w=Math.min(64,v/2*64);
+      return `<td title="${esc(c.lab)}: ${fx(v)}"><div class="vb"><span>${fx(v)}</span><div class="tr"><i class="${v>=1?'hi':''}" style="width:${w}px"></i></div></div></td>`}
+    const [bg,fg]=cellColor(v,maxes[c.k]);
+    return `<td style="background:${bg};color:${fg}" title="${esc(r.ko)} ${esc(c.lab)}: ${f1(v)}${c.type==='ret'&&mode==='rel'?'%p':'%'}">${f1(v)}</td>`}).join('')+'</tr>').join('');
+  $$('#tbl th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=k==='name'?1:-1}table()});
+}
+
+function header(){
+  const sec=D.items.filter(i=>!i.isBench), spy=D.items.find(i=>i.isBench);
+  const by=(k)=>sec.slice().sort((a,b)=>(b.rel[k]??-1e9)-(a.rel[k]??-1e9));
+  const top=by('1M')[0], bot=by('1M').at(-1);
+  const hotVol=sec.slice().sort((a,b)=>(b.volRel20??0)-(a.volRel20??0))[0];
+  $('#headline').textContent=`최근 1개월 가장 강한 섹터는 ${top.ko}(${top.sym}), SPY보다 ${f1(top.rel['1M'])}%p 앞섰습니다`;
+  const gen=new Date(D.generatedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'});
+  $('#asof').textContent=`${D.asOf} 미국 장 마감 기준 · ${gen} (한국시간) 갱신 · 출처 Yahoo Finance`;
+  const k=[[f1(spy.returns['1M'])+'%','S&P 500(SPY) 1개월'],[f1(top.rel['1M'])+'%p',`1개월 최강 ${top.ko} (SPY 대비)`],
+    [f1(bot.rel['1M'])+'%p',`1개월 최약 ${bot.ko} (SPY 대비)`],[fx(hotVol.volRel20),`거래량 급증 ${hotVol.ko} (SPY 대비 20D)`]];
+  $('#kpis').innerHTML=k.map(([b,s])=>`<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+
+function segs(host,opts,cur,on){host.innerHTML=opts.map(o=>`<button type="button" data-v="${o}" aria-pressed="${o===cur}">${o}</button>`).join('');
+  $$('button',host).forEach(b=>b.onclick=()=>{$$('button',host).forEach(x=>x.setAttribute('aria-pressed',x===b));on(b.dataset.v)})}
+
+function tipAt(fig,x,y,html){const t=$('.tip',fig);t.innerHTML=html;t.style.display='block';const W=fig.clientWidth;
+  const tw=t.offsetWidth;t.style.left=Math.max(0,Math.min(W-tw,x+12))+'px';t.style.top=Math.max(0,y-40)+'px'}
+const tipOff=fig=>$('.tip',fig).style.display='none';
+
+function quad(){
+  const fig=$('#qfig'),s=$('svg',fig),W=fig.clientWidth,H=fig.clientHeight,m={l:44,r:16,t:16,b:50};
+  const pts=D.items.filter(i=>!i.isBench&&i.rel[qPer]!=null&&i.volRel20!=null).map(i=>({i,x:i.rel[qPer],y:i.volRel20}));
+  const xm=Math.max(1,...pts.map(p=>Math.abs(p.x)))*1.15;const ys=pts.map(p=>p.y);
+  const y0=Math.min(0.8,...ys)*0.92,y1=Math.max(1.2,...ys)*1.06;
+  const X=v=>m.l+(v+xm)/(2*xm)*(W-m.l-m.r), Y=v=>m.t+(1-(Math.log(v)-Math.log(y0))/(Math.log(y1)-Math.log(y0)))*(H-m.t-m.b);
+  const xt=[-xm*0.66,-xm*0.33,0,xm*0.33,xm*0.66].map(v=>Math.round(v*10)/10), yt=[0.6,0.8,1,1.25,1.5,2,2.5,3].filter(v=>v>=y0&&v<=y1);
+  let g=`<rect x="${X(0)}" y="${m.t}" width="${W-m.r-X(0)}" height="${Y(1)-m.t}" fill="var(--up)" opacity=".07"/>`;
+  g+=xt.filter((v,i)=>W>=520||i%2===0).map(v=>`<text x="${X(v)}" y="${H-30}" text-anchor="middle">${f1(v)}</text>`).join('');
+  g+=yt.map(v=>`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}×</text>`).join('');
+  g+=`<line x1="${X(0)}" x2="${X(0)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)"/><line x1="${m.l}" x2="${W-m.r}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--ink)"/>`;
+  g+=`<text x="${W-m.r-4}" y="${m.t+14}" text-anchor="end" class="lab">강세 · 거래 증가</text><text x="${m.l+4}" y="${H-m.b-6}">약세 · 거래 감소</text>`;
+  g+=`<text x="${W-m.r}" y="${H-8}" text-anchor="end">SPY 대비 ${qPer} 초과수익(%p) →</text><text x="${m.l}" y="${H-8}">↑ 거래량 SPY 대비(로그)</text>`;
+  g+=pts.map(p=>`<g data-s="${esc(p.i.sym)}"><circle cx="${X(p.x)}" cy="${Y(p.y)}" r="14" fill="transparent"/><circle cx="${X(p.x)}" cy="${Y(p.y)}" r="5.5" fill="${p.x>=0?'var(--up)':'var(--dn)'}" stroke="var(--card)" stroke-width="2"/>
+    <text class="lab" x="${X(p.x)+(X(p.x)>W-60?-9:9)}" text-anchor="${X(p.x)>W-60?'end':'start'}" y="${Y(p.y)+4}">${esc(p.i.sym)}</text></g>`).join('');
+  s.innerHTML=g;
+  $$('g[data-s]',s).forEach(n=>{const p=pts.find(q=>q.i.sym===n.dataset.s);
+    n.onmousemove=e=>{const r=fig.getBoundingClientRect();tipAt(fig,e.clientX-r.left,e.clientY-r.top,`<b>${esc(p.i.ko)} ${esc(p.i.sym)}</b><br>SPY 대비 ${qPer}: ${f1(p.x)}%p<br>거래량 SPY 대비: ${fx(p.y)}`)};
+    n.onmouseleave=()=>tipOff(fig);n.onclick=()=>{sel=p.i.sym;save();chips();line()}});
+}
+
+function chips(){const h=$('#chips');h.innerHTML=D.items.filter(i=>!i.isBench).map(i=>`<button type="button" data-s="${esc(i.sym)}" aria-pressed="${i.sym===sel}">${esc(i.ko)}</button>`).join('');
+  $$('button',h).forEach(b=>b.onclick=()=>{sel=b.dataset.s;save();chips();line()});const it=D.items.find(i=>i.sym===sel);$('#lgSel').textContent=it?`${it.ko} (${it.sym})`:'—'}
+
+function line(){
+  const fig=$('#lfig'),s=$('svg',fig),W=fig.clientWidth,H=fig.clientHeight,m={l:40,r:52,t:14,b:30};
+  const d=D.items[0].series.d;const n=d.length;
+  let st={'1M':21,'3M':63,'6M':126,'1Y':252}[lPer];let i0=lPer==='YTD'?d.findIndex(x=>x.slice(0,4)===d[n-1].slice(0,4)):n-1-st;
+  if(lPer==='YTD'&&i0>0)i0-=1;i0=Math.max(0,i0);
+  const ser=D.items.map(it=>{const px=it.series.px,b=px[i0];return{it,v:px.slice(i0).map(v=>v/b*100)}});
+  const all=ser.flatMap(x=>x.v);const lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*0.06;
+  const len=n-i0,X=i=>m.l+i/(len-1)*(W-m.l-m.r),Y=v=>m.t+(1-(v-lo+pad)/(hi-lo+2*pad))*(H-m.t-m.b);
+  const path=v=>'M'+v.map((y,i)=>X(i).toFixed(1)+','+Y(y).toFixed(1)).join('L');
+  const step=(hi-lo)>40?10:(hi-lo)>15?5:2;let g='';
+  for(let v=Math.ceil((lo-pad)/step)*step;v<=hi+pad;v+=step)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===100?'var(--ink2)':'var(--rule)'}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  const tk=W<520?3:5;for(let k=0;k<tk;k++){const i=Math.round(k*(len-1)/(tk-1));g+=`<text x="${X(i)}" y="${H-10}" text-anchor="${k===0?'start':k===tk-1?'end':'middle'}">${d[i0+i].slice(5).replace('-','/')}</text>`}
+  const spy=ser.find(x=>x.it.isBench),cur=ser.find(x=>x.it.sym===sel)||ser[1];
+  g+=ser.filter(x=>x!==spy&&x!==cur).map(x=>`<path d="${path(x.v)}" fill="none" stroke="var(--rule)" stroke-width="1.2"/>`).join('');
+  g+=`<path d="${path(spy.v)}" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="${path(cur.v)}" fill="none" stroke="var(--up)" stroke-width="2.4"/>`;
+  const endLab=(x,c,dy)=>`<text x="${W-m.r+6}" y="${Y(x.v.at(-1))+4+dy}" class="lab" style="fill:${c}">${esc(x.it.sym)}</text>`;
+  const dyy=Math.abs(Y(cur.v.at(-1))-Y(spy.v.at(-1)))<14?(Y(cur.v.at(-1))<Y(spy.v.at(-1))?-7:7):0;
+  g+=endLab(spy,'var(--ink)',-dyy)+endLab(cur,'var(--up)',dyy);
+  g+=`<line id="xh" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink2)" stroke-dasharray="3 3" style="display:none"/><rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="transparent" id="hit"/>`;
+  s.innerHTML=g;const xh=$('#xh',s);
+  $('#hit',s).onmousemove=e=>{const r=fig.getBoundingClientRect(),px=e.clientX-r.left;const i=Math.max(0,Math.min(len-1,Math.round((px-m.l)/(W-m.l-m.r)*(len-1))));
+    xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.style.display='';
+    tipAt(fig,X(i),e.clientY-r.top,`<b>${d[i0+i]}</b><br>${esc(cur.it.ko)}: ${f1(cur.v[i]-100)}%<br>SPY: ${f1(spy.v[i]-100)}%`)};
+  $('#hit',s).onmouseleave=()=>{xh.style.display='none';tipOff(fig)};
+}
+
+function render(){header();table();quad();chips();line()}
+$$('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode===mode);b.onclick=()=>{mode=b.dataset.mode;save();$$('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===b));table()}});
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{D=j;
+  if(!D.items.some(i=>i.sym===sel))sel='XLK';
+  segs($('#qper'),['1W','1M','3M','6M','YTD'],qPer,v=>{qPer=v;save();quad()});
+  segs($('#lper'),['1M','3M','6M','YTD','1Y'],lPer,v=>{lPer=v;save();line()});
+  render();
+  const ro=new ResizeObserver(()=>{quad();line()});ro.observe($('#qfig'));ro.observe($('#lfig'));
+  new MutationObserver(()=>{colCache={};table()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{colCache={};table()});
+}).catch(e=>{$('#headline').textContent='데이터를 불러오지 못했습니다';$('#asof').textContent='data.json 로드 실패: '+e.message});
+}
+</script>
+</body>
+</html>
